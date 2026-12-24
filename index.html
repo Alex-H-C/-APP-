@@ -1,0 +1,834 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>比亚迪王朝每日自动签到 · 从 0 到定时运行</title>
+<meta name="description" content="比亚迪王朝网每日自动签到完整部署教程：每一步都有操作命令、成功标志、错误检查与解决方案。">
+<style>
+  :root{
+    --bg:#f5f3ee; --bg-soft:#ece8df; --card:#ffffff; --ink:#1a1d21; --muted:#606873;
+    --line:#e2ded3; --accent:#c0392b; --accent-soft:#fbece9; --gold:#a97b2f;
+    --ok:#1c7a4d; --ok-bg:#e8f5ee; --err:#b42318; --err-bg:#fdeceb;
+    --tip-bg:#fff7e6; --tip:#8a5a00;
+    --code-bg:#12171e; --code-ink:#e6edf3; --code-muted:#9fb0c0;
+    --shadow:0 10px 30px rgba(20,24,30,.06);
+  }
+  @media (prefers-color-scheme: dark){
+    :root{
+      --bg:#0e1115; --bg-soft:#141a20; --card:#161c23; --ink:#e7edf3; --muted:#96a2b0;
+      --line:#28313b; --accent:#ea7064; --accent-soft:#2a1a18; --gold:#d6a95a;
+      --ok:#5cc894; --ok-bg:#12261d; --err:#f28b82; --err-bg:#2a1817;
+      --tip-bg:#241d10; --tip:#e2b85c;
+      --code-bg:#0a0e13; --code-ink:#dbe5ee; --code-muted:#8da0b1;
+      --shadow:0 10px 30px rgba(0,0,0,.35);
+    }
+  }
+  *{box-sizing:border-box}
+  html{scroll-behavior:smooth}
+  body{
+    margin:0;background:var(--bg);color:var(--ink);
+    font-family:"PingFang SC","Microsoft YaHei UI","Microsoft YaHei","Noto Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
+    line-height:1.75;-webkit-font-smoothing:antialiased;
+  }
+  a{color:var(--accent)}
+  code,pre{font-family:"JetBrains Mono","Cascadia Code",Consolas,"SFMono-Regular",Menlo,monospace}
+
+  /* ---------- hero ---------- */
+  .hero{
+    position:relative;overflow:hidden;color:#f4efe6;
+    background:
+      radial-gradient(900px 420px at 85% -10%,rgba(214,169,90,.28),transparent 60%),
+      radial-gradient(700px 380px at 8% 110%,rgba(192,57,43,.35),transparent 60%),
+      linear-gradient(135deg,#14181e 0%,#1e1614 58%,#2c1814 100%);
+    border-bottom:1px solid rgba(255,255,255,.06);
+  }
+  .hero-inner{max-width:1080px;margin:0 auto;padding:56px 24px 44px;position:relative;z-index:1}
+  .seal{
+    display:inline-flex;align-items:center;gap:10px;font-size:13px;letter-spacing:.18em;
+    text-transform:uppercase;color:#e4c690;margin-bottom:20px;
+  }
+  .seal i{
+    display:inline-grid;place-items:center;width:34px;height:34px;border-radius:8px;
+    background:linear-gradient(145deg,#c0392b,#8f241b);color:#fff;font-style:normal;
+    font-weight:700;font-size:17px;letter-spacing:0;box-shadow:0 4px 14px rgba(192,57,43,.4);
+  }
+  .hero h1{font-size:clamp(28px,4.2vw,44px);line-height:1.25;margin:0 0 14px;font-weight:800;letter-spacing:.01em}
+  .hero h1 em{font-style:normal;color:#e8c48a}
+  .hero p.sub{max-width:720px;margin:0 0 26px;color:#cfc7ba;font-size:16px}
+  .hero-actions{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:30px}
+  .btn{
+    display:inline-flex;align-items:center;gap:8px;padding:10px 18px;border-radius:999px;
+    font-size:14px;font-weight:600;text-decoration:none;transition:.2s;border:1px solid transparent;
+  }
+  .btn-primary{background:#e4c690;color:#231a10}
+  .btn-primary:hover{background:#f0d6a6;transform:translateY(-1px)}
+  .btn-ghost{border-color:rgba(255,255,255,.22);color:#f0e9dd}
+  .btn-ghost:hover{background:rgba(255,255,255,.08)}
+  .hero-meta{display:flex;flex-wrap:wrap;gap:10px}
+  .chip{
+    font-size:12.5px;padding:5px 12px;border-radius:999px;background:rgba(255,255,255,.07);
+    border:1px solid rgba(255,255,255,.1);color:#ddd3c4;
+  }
+
+  /* ---------- layout ---------- */
+  .wrap{max-width:1080px;margin:0 auto;padding:0 24px}
+  .topbar{
+    position:sticky;top:0;z-index:50;background:color-mix(in srgb,var(--bg) 88%,transparent);
+    backdrop-filter:blur(10px);border-bottom:1px solid var(--line);
+  }
+  .topbar-inner{max-width:1080px;margin:0 auto;padding:10px 24px;display:flex;align-items:center;gap:14px}
+  .progress-box{display:flex;align-items:center;gap:10px;flex:0 0 auto;font-size:12.5px;color:var(--muted);white-space:nowrap}
+  .bar{width:96px;height:6px;border-radius:99px;background:var(--bg-soft);overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),var(--gold));transition:width .3s}
+  .nav{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding:2px 0}
+  .nav::-webkit-scrollbar{display:none}
+  .nav a{
+    flex:0 0 auto;font-size:12.5px;color:var(--muted);text-decoration:none;padding:5px 10px;border-radius:999px;
+    border:1px solid transparent;transition:.15s;
+  }
+  .nav a:hover{color:var(--ink);background:var(--bg-soft)}
+  .nav a.active{color:var(--accent);border-color:color-mix(in srgb,var(--accent) 35%,transparent);background:var(--accent-soft)}
+
+  /* ---------- flow diagram ---------- */
+  .flow{
+    margin:30px 0 6px;padding:22px;border-radius:16px;background:var(--card);border:1px solid var(--line);box-shadow:var(--shadow);
+  }
+  .flow h2{font-size:15px;margin:0 0 16px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+  .flow-row{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px}
+  .flow-node{
+    flex:1 1 130px;min-width:130px;padding:12px 14px;border-radius:12px;background:var(--bg-soft);
+    border:1px solid var(--line);
+  }
+  .flow-node b{display:block;font-size:13.5px;margin-bottom:2px}
+  .flow-node span{font-size:12px;color:var(--muted);line-height:1.5;display:block}
+  .flow-node.hl{background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 30%,transparent)}
+  .flow-arrow{align-self:center;color:var(--muted);font-size:15px;flex:0 0 auto;opacity:.7}
+
+  /* ---------- steps ---------- */
+  main{padding:26px 0 60px}
+  .step{
+    display:grid;grid-template-columns:56px 1fr;gap:18px;padding:26px 0;scroll-margin-top:72px;
+  }
+  .step-rail{position:relative;display:flex;justify-content:center}
+  .step-rail::before{
+    content:"";position:absolute;top:54px;bottom:-34px;width:2px;background:linear-gradient(var(--line),transparent);
+  }
+  .step:last-of-type .step-rail::before{display:none}
+  .step-no{
+    width:46px;height:46px;border-radius:50%;display:grid;place-items:center;
+    font-weight:800;font-size:15px;background:var(--card);border:2px solid var(--line);color:var(--muted);
+    box-shadow:var(--shadow);z-index:1;transition:.2s;
+  }
+  .step.done .step-no{background:var(--ok-bg);border-color:var(--ok);color:var(--ok)}
+  .card{
+    background:var(--card);border:1px solid var(--line);border-radius:18px;padding:26px 28px;box-shadow:var(--shadow);
+    min-width:0;
+  }
+  .card-head{display:flex;justify-content:space-between;align-items:flex-start;gap:16px;margin-bottom:8px}
+  .kicker{font-size:11.5px;letter-spacing:.14em;text-transform:uppercase;color:var(--gold);font-weight:700;margin:0 0 4px}
+  .card h2{font-size:21px;line-height:1.35;margin:0 0 10px;font-weight:800}
+  .lead{color:var(--muted);margin:0 0 16px;font-size:14.5px}
+  .card h3{font-size:14px;letter-spacing:.04em;margin:24px 0 10px;color:var(--ink);display:flex;align-items:center;gap:8px}
+  .card h3::before{content:"";width:4px;height:14px;border-radius:2px;background:var(--accent)}
+  .done{
+    display:inline-flex;align-items:center;gap:6px;font-size:12.5px;color:var(--muted);
+    padding:5px 10px;border-radius:999px;border:1px solid var(--line);cursor:pointer;user-select:none;white-space:nowrap;flex:0 0 auto;
+  }
+  .done:hover{border-color:var(--ok);color:var(--ok)}
+  .done input{accent-color:var(--ok);width:14px;height:14px;margin:0}
+
+  ol.ops{margin:0;padding:0;list-style:none;counter-reset:op}
+  ol.ops>li{counter-increment:op;position:relative;padding-left:32px;margin-bottom:14px}
+  ol.ops>li::before{
+    content:counter(op);position:absolute;left:0;top:3px;width:22px;height:22px;border-radius:50%;
+    background:var(--bg-soft);border:1px solid var(--line);font-size:12px;font-weight:700;display:grid;place-items:center;color:var(--muted);
+  }
+  ol.ops>li>b{font-weight:700}
+
+  /* code blocks */
+  .codewrap{position:relative;margin:10px 0 4px}
+  pre{
+    margin:0;background:var(--code-bg);color:var(--code-ink);padding:14px 16px;border-radius:12px;
+    overflow-x:auto;font-size:12.8px;line-height:1.7;border:1px solid rgba(255,255,255,.06);
+  }
+  pre code{white-space:pre}
+  .copy{
+    position:absolute;top:8px;right:8px;font-size:11.5px;padding:4px 9px;border-radius:7px;cursor:pointer;
+    background:rgba(255,255,255,.1);color:#d7e0ea;border:1px solid rgba(255,255,255,.14);opacity:0;transition:.15s;
+  }
+  .codewrap:hover .copy,.copy:focus{opacity:1}
+  .copy:hover{background:rgba(255,255,255,.18)}
+  .copy.ok{background:#1e6b45;border-color:#2a8a5c;color:#fff}
+
+  /* callouts */
+  .callout{border-radius:12px;padding:12px 16px;font-size:13.5px;margin:14px 0;border:1px solid transparent}
+  .callout.ok{background:var(--ok-bg);border-color:color-mix(in srgb,var(--ok) 28%,transparent)}
+  .callout.ok strong{color:var(--ok);margin-right:8px}
+  .callout.tip{background:var(--tip-bg);border-color:color-mix(in srgb,var(--gold) 30%,transparent);color:var(--tip)}
+  .callout.warn{background:var(--err-bg);border-color:color-mix(in srgb,var(--err) 26%,transparent)}
+  .callout.warn strong{color:var(--err);margin-right:8px}
+
+  /* errors */
+  details.err{
+    border:1px solid var(--line);border-radius:12px;margin:8px 0;background:color-mix(in srgb,var(--card) 82%,var(--bg-soft));
+    overflow:hidden;transition:.15s;
+  }
+  details.err[open]{border-color:color-mix(in srgb,var(--err) 34%,var(--line));background:var(--card)}
+  details.err summary{
+    list-style:none;cursor:pointer;padding:11px 14px;font-size:13.5px;font-weight:600;display:flex;align-items:center;gap:10px;
+  }
+  details.err summary::-webkit-details-marker{display:none}
+  details.err summary::before{
+    content:"!";flex:0 0 auto;width:18px;height:18px;border-radius:50%;display:grid;place-items:center;
+    font-size:11.5px;font-weight:800;background:var(--err-bg);color:var(--err);border:1px solid color-mix(in srgb,var(--err) 35%,transparent);
+  }
+  details.err summary::after{content:"展开";margin-left:auto;font-weight:500;font-size:12px;color:var(--muted)}
+  details.err[open] summary::after{content:"收起"}
+  details.err[open] summary{border-bottom:1px dashed var(--line)}
+  .err-body{padding:12px 15px 14px;font-size:13.5px}
+  .err-body p{margin:6px 0}
+  .err-body b.check{color:var(--gold);margin-right:6px}
+  .err-body b.fix{color:var(--ok);margin-right:6px}
+  .err-body pre{margin:8px 0 4px;font-size:12.4px}
+
+  /* tables */
+  .tablewrap{overflow-x:auto;border:1px solid var(--line);border-radius:12px;margin:12px 0}
+  table{border-collapse:collapse;width:100%;font-size:13px;min-width:640px}
+  th,td{padding:10px 12px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line)}
+  th{background:var(--bg-soft);font-weight:700;font-size:12.5px;white-space:nowrap}
+  tr:last-child td{border-bottom:0}
+  td code{font-size:12px;background:var(--bg-soft);padding:1px 6px;border-radius:5px;border:1px solid var(--line)}
+
+  /* prompt box */
+  .prompt-card{
+    border-radius:16px;padding:22px 24px;margin:18px 0;border:1px solid color-mix(in srgb,var(--accent) 25%,var(--line));
+    background:linear-gradient(135deg,var(--accent-soft),transparent 70%);
+  }
+  .prompt-card h3{margin-top:0}
+  .quote{
+    font-size:14.5px;background:var(--card);border:1px dashed color-mix(in srgb,var(--accent) 40%,var(--line));
+    border-radius:12px;padding:14px 16px;margin:10px 0;
+  }
+  .two-col{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:14px;margin:12px 0}
+  .mini{border:1px solid var(--line);border-radius:12px;padding:14px 16px;background:var(--bg)}
+  .mini b{display:block;margin-bottom:4px;font-size:13.5px}
+  .mini span{font-size:12.8px;color:var(--muted)}
+  ul.clean{margin:8px 0;padding-left:20px;font-size:13.8px}
+  ul.clean li{margin:4px 0}
+
+  footer{border-top:1px solid var(--line);padding:26px 24px 40px;color:var(--muted);font-size:12.5px;text-align:center}
+  footer a{color:var(--muted)}
+
+  @media (max-width:720px){
+    .hero-inner{padding:40px 20px 32px}
+    .topbar-inner{padding:9px 16px;gap:10px}
+    .progress-box span.lbl{display:none}
+    .wrap{padding:0 16px}
+    .step{grid-template-columns:1fr;gap:10px;padding:18px 0}
+    .step-rail{display:none}
+    .card{padding:20px 18px;border-radius:16px}
+    .card-head{flex-direction:column;gap:8px}
+    .card h2{font-size:18.5px}
+    .flow{padding:16px}
+    .flow-arrow{display:none}
+    .flow-node{flex:1 1 44%;min-width:0}
+  }
+  @media print{
+    .topbar,.hero-actions,.copy{display:none!important}
+    body{background:#fff}
+    .card{box-shadow:none;break-inside:avoid}
+    details.err{break-inside:avoid}
+  }
+</style>
+</head>
+<body>
+
+<header class="hero">
+  <div class="hero-inner">
+    <div class="seal"><i>朝</i> BYD DYNASTY · AUTO CHECK-IN</div>
+    <h1>比亚迪王朝<br>每日<em>自动签到</em>部署指南</h1>
+    <p class="sub">从零到每天定时自动签到。7 个步骤，每一步都写明「要做什么」「成功长什么样」「报错怎么查、怎么修」。跟着做，一次配置长期生效。</p>
+    <div class="hero-actions">
+      <a class="btn btn-primary" href="#step-1">从第 1 步开始 ↓</a>
+      <a class="btn btn-ghost" href="#step-7">错误速查表</a>
+      <a class="btn btn-ghost" href="dist/byd-dynasty-auto-sign.zip">下载技能包 .zip</a>
+    </div>
+    <div class="hero-meta">
+      <span class="chip">Windows 电脑</span>
+      <span class="chip">WorkBuddy 定时任务</span>
+      <span class="chip">本地取码 · 127.0.0.1:8000</span>
+      <span class="chip">仅王朝网小程序</span>
+    </div>
+  </div>
+</header>
+
+<nav class="topbar" aria-label="步骤导航">
+  <div class="topbar-inner">
+    <div class="progress-box">
+      <span class="lbl">进度</span>
+      <div class="bar"><i id="barFill"></i></div>
+      <span id="progressText">0 / 7</span>
+    </div>
+    <div class="nav" id="nav">
+      <a href="#prep">准备</a>
+      <a href="#step-1">1 依赖</a>
+      <a href="#step-2">2 取码服务</a>
+      <a href="#step-3">3 扫码绑定</a>
+      <a href="#step-4">4 配置试跑</a>
+      <a href="#step-5">5 开机自启</a>
+      <a href="#step-6">6 定时任务</a>
+      <a href="#step-7">7 维护速查</a>
+    </div>
+  </div>
+</nav>
+
+<div class="wrap">
+
+  <section class="flow" id="prep">
+    <h2>整体流程 · 先看懂再动手</h2>
+    <div class="flow-row">
+      <div class="flow-node"><b>① WorkBuddy 定时触发</b><span>每天 08:00 自动运行脚本</span></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node"><b>② 本地取码服务</b><span>YYB Go 用已登录微信取一次性 code</span></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node"><b>③ 换 session</b><span>王朝登录域名解密 code</span></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node hl"><b>④ 王朝签到</b><span>统一网关 signIn 完成签到</span></div>
+      <div class="flow-arrow">→</div>
+      <div class="flow-node"><b>⑤ 汇报结果</b><span>RESULT_JSON：成功 / 已签 / 失败</span></div>
+    </div>
+
+    <h3 style="margin-top:26px">开始前，先确认这 4 件事</h3>
+    <ul class="clean">
+      <li><b>一台长期开机的 Windows 电脑</b>：每天定时那会儿要开机、联网、不休眠，WorkBuddy 保持运行。</li>
+      <li><b>一个已绑定比亚迪王朝小程序（或比亚迪 App 王朝账号）的微信</b>：后面用它扫码登录取码服务。</li>
+      <li><b>Python 3.9+</b>：命令行能执行 <code>python --version</code>。</li>
+      <li><b>同意在本机运行开源取码服务 YYB Go Enhanced</b>：只监听 <code>127.0.0.1:8000</code>，不对公网开放。</li>
+    </ul>
+    <details class="err">
+      <summary>我的手机号之前绑过别的微信，短信绑定提示 10003</summary>
+      <div class="err-body">
+        <p><b class="check">检查</b>短信绑定接口返回 <code>10003 该用户已绑定其他微信号</code>。</p>
+        <p><b class="fix">解决</b>不要走短信改绑。直接找到<strong>已经绑定王朝小程序的那个微信</strong>，第 3 步用它扫码即可。</p>
+      </div>
+    </details>
+    <details class="err">
+      <summary>不确定自己该用王朝网还是海洋网</summary>
+      <div class="err-body">
+        <p><b class="check">检查</b>本教程只针对<strong>王朝网小程序</strong>（AppID <code>wxa28c31d4ff7ae869</code>）。</p>
+        <p><b class="fix">解决</b>在微信里打开「比亚迪王朝」小程序，能正常登录看到签到页即可。海洋网/其它入口可能返回 <code>50010 请下载最新BYDAPP完成账号升级</code>，不要混用协议。</p>
+      </div>
+    </details>
+  </section>
+
+  <main>
+
+  <!-- ================= STEP 1 ================= -->
+  <article class="step" id="step-1">
+    <div class="step-rail"><span class="step-no">01</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 01 · 准备工作区</p>
+          <h2>放好脚本并安装两个依赖</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="1"><span>标记完成</span></label>
+      </div>
+      <p class="lead">在电脑上建一个固定目录 <code>&lt;WORKSPACE&gt;</code>（例如 <code>C:\Users\你\WorkBuddy\byd</code>），把签到脚本、配置模板放进去。下称 <code>&lt;SKILL_DIR&gt;</code> 为技能目录（如 <code>~/.workbuddy/skills/byd-dynasty-auto-sign</code>）。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>创建目录并复制文件</b>
+<div class="codewrap"><pre><code>mkdir -p "&lt;WORKSPACE&gt;/byd-sign"
+cp "&lt;SKILL_DIR&gt;/scripts/byd_sign.py" "&lt;WORKSPACE&gt;/byd-sign/byd_sign.py"
+cp "&lt;SKILL_DIR&gt;/assets/config.template.json" "&lt;WORKSPACE&gt;/byd-sign/config.json"</code></pre></div>
+        </li>
+        <li><b>安装依赖：请求库 + 加密库</b>
+<div class="codewrap"><pre><code>python -m pip install requests pycryptodome</code></pre></div>
+        </li>
+        <li><b>验证依赖可导入</b>
+<div class="codewrap"><pre><code>python -c "import requests, Crypto; print('deps ok')"</code></pre></div>
+        </li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>终端输出 <code>deps ok</code>，并且 <code>&lt;WORKSPACE&gt;\byd-sign\</code> 下已有 <code>byd_sign.py</code> 和 <code>config.json</code>。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>提示“python 不是内部或外部命令” / 找不到 Python</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>运行 <code>python --version</code> 或 <code>py --version</code>；若都失败说明未安装或没加 PATH。</p>
+          <p><b class="fix">解决</b>安装 Python 3.9+ 并勾选 <em>Add Python to PATH</em>；或使用完整路径（如 WorkBuddy 自带解释器）。重开终端再试。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>ModuleNotFoundError: No module named 'Crypto'</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>装错成了 <code>crypto</code> / <code>pycrypto</code>，而不是 <code>pycryptodome</code>；或 pip 装到了另一个 Python 版本。</p>
+          <p><b class="fix">解决</b>先卸载冲突包，再用同一个解释器安装：</p>
+          <div class="codewrap"><pre><code>python -m pip uninstall -y crypto pycrypto
+python -m pip install pycryptodome</code></pre></div>
+        </div>
+      </details>
+      <details class="err">
+        <summary>pip 下载超时 / 安装很慢</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>是否卡在 <code>Downloading ...</code> 或报读超时。</p>
+          <p><b class="fix">解决</b>换国内镜像源安装：</p>
+          <div class="codewrap"><pre><code>python -m pip install -i https://pypi.tuna.tsinghua.edu.cn/simple requests pycryptodome</code></pre></div>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 2 ================= -->
+  <article class="step" id="step-2">
+    <div class="step-rail"><span class="step-no">02</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 02 · 核心服务</p>
+          <h2>部署并常驻启动 YYB Go 取码服务</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="2"><span>标记完成</span></label>
+      </div>
+      <p class="lead">YYB Go 负责用已登录的微信给目标小程序生成一次性 code。它是整个链路的“发动机”，必须作为<strong>独立的常驻进程</strong>运行。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>下载 YYB Go Enhanced Windows 版</b>：到 <a href="https://github.com/525815266/YYB-Go-Enhanced/releases" target="_blank" rel="noopener">Releases</a> 下载 <code>yyb-go-&lt;版本&gt;-windows-amd64.zip</code>（本例验证版本 v0.3.27）。下载慢可在链接前加镜像前缀 <code>https://ghproxy.net/</code>，并按 Release 提供的 <code>checksums.txt</code> 校验。
+        </li>
+        <li><b>解压到固定位置</b>：<code>&lt;WORKSPACE&gt;\byd-sign\yyb\</code>，里面应有 <code>yyb-go.exe</code>。
+        </li>
+        <li><b>用计划任务启动（并把工作目录设为 <code>&lt;WORKSPACE&gt;</code>）</b>。在 PowerShell 中执行：
+<div class="codewrap"><pre><code>$root = '&lt;WORKSPACE&gt;'
+$action = New-ScheduledTaskAction -Execute 'cmd.exe' `
+  -Argument "/c start `"`" /min `"$root\byd-sign\yyb\yyb-go.exe`"" `
+  -WorkingDirectory $root
+$trigger = New-ScheduledTaskTrigger -AtLogOn -User $env:USERNAME
+Register-ScheduledTask -TaskName 'YYBGo' -Action $action -Trigger $trigger -Force
+Start-ScheduledTask -TaskName 'YYBGo'</code></pre></div>
+          <div class="callout tip">为什么强调工作目录：YYB Go 会在<strong>启动时的工作目录</strong>下读写 <code>resource\db\yyb.db</code>。换了目录 = 换了一份空数据库，账号会“全部消失”。</div>
+        </li>
+        <li><b>检查服务是否健康</b>
+<div class="codewrap"><pre><code>curl http://127.0.0.1:8000/health</code></pre></div>
+        </li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>返回 <code>{"code":0,"msg":"success","data":{"ok":true}}</code>，且任务管理器里能看到 <code>yyb-go.exe</code> 进程持续存在。</div>
+      <div class="callout warn"><strong>不要这样做</strong>不要把 yyb-go 挂在 WorkBuddy 的“后台任务”里长期运行——那是会话级 shell，清理或关闭 WorkBuddy 后进程会被回收，面板还会残留“运行中”的假条目。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>GitHub 下载中断 / 连接被重置</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>下载文件大小是否为 0 或明显偏小；核对 Release 的 SHA256。</p>
+          <p><b class="fix">解决</b>使用镜像前缀下载，例如 <code>https://ghproxy.net/https://github.com/525815266/YYB-Go-Enhanced/releases/download/&lt;tag&gt;/&lt;file&gt;</code>；仍失败可换网络/代理。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>启动即退出，或提示端口被占用</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>看谁占了 8000 端口：</p>
+          <div class="codewrap"><pre><code>netstat -ano | findstr :8000
+tasklist /FI "PID eq &lt;上面查到的PID&gt;"</code></pre></div>
+          <p><b class="fix">解决</b>如果已有 <code>yyb-go.exe</code> 在跑，先结束掉多余实例再启动一个；同时检查是否“计划任务 + 启动文件夹脚本”同时启用了两份，只保留一种。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>账号列表空了 / 之前扫的微信不见了</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>启动 yyb-go 时的当前目录是不是 <code>&lt;WORKSPACE&gt;</code>；在错误目录下会生成另一份空库。</p>
+          <p><b class="fix">解决</b>结束当前进程，把计划任务的 <code>-WorkingDirectory</code> 改回 <code>&lt;WORKSPACE&gt;</code> 后重启；数据库在 <code>&lt;WORKSPACE&gt;\resource\db\yyb.db</code>，没有丢。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>关闭 WorkBuddy 后 /health 不通</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>运行 <code>tasklist | findstr yyb-go</code> 看进程是否还在。</p>
+          <p><b class="fix">解决</b>按本步骤改用 Windows 计划任务启动；WorkBuddy 面板里已结束的残留后台任务条目，点垃圾桶清掉即可。</p>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 3 ================= -->
+  <article class="step" id="step-3">
+    <div class="step-rail"><span class="step-no">03</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 03 · 绑定微信</p>
+          <h2>扫码登录取码服务，拿到账号 ID</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="3"><span>标记完成</span></label>
+      </div>
+      <p class="lead">让 YYB Go 用一个<strong>已绑定王朝小程序的微信</strong>登录。之后日常签到不需要电脑微信一直在线，但取码服务里的这条登录态要保活。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>打开管理控制台</b>：浏览器访问 <code>http://127.0.0.1:8000</code>，用管理员登录。初始凭证在运行目录的 <code>&lt;WORKSPACE&gt;\byd-sign\yyb\admin_credentials.txt</code>（或按“第一个注册用户成为管理员”初始化）。<em>不要把密码贴到聊天或截图里。</em></li>
+        <li><b>扫码添加微信</b>：在控制台里添加/扫码登录，用<strong>已绑定王朝小程序的微信</strong>扫描并确认（电脑微信扫码就行）。</li>
+        <li><b>查询账号 ID 与状态</b>（只读查询，不会改数据）：
+<div class="codewrap"><pre><code>python - &lt;&lt;'EOF'
+import sqlite3
+db = r"&lt;WORKSPACE&gt;/resource/db/yyb.db"
+con = sqlite3.connect(f"file:{db}?mode=ro", uri=True)
+for r in con.execute("select id, nickname, status from wechat_accounts"):
+    print(r)
+EOF</code></pre></div>
+        </li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>输出类似 <code>(2, '很晚的晚安', 'alive')</code>。<code>status</code> 为 <code>alive</code>，记下这条记录的 <code>id</code>（下称“账号 ID”，通常第一个账号是 <code>1</code>）。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>打不开控制台 / 登录不了管理员</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>服务是否运行（<code>/health</code>）；<code>admin_credentials.txt</code> 是否存在。</p>
+          <p><b class="fix">解决</b>用文件中记录的凭证登录；若是全新实例，按页面提示完成首次管理员注册（第一个注册用户即管理员）。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>扫码后状态不是 alive，或提示“需补授权”</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>控制台账号详情 / 系统日志里是否有授权过期、风控提示（42007 / 40030）。</p>
+          <p><b class="fix">解决</b>用同一个已绑定王朝的微信重新扫码；尽量降低取码频率（每天一次即可，勿在整点并发狂刷）。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>查询结果为空：一个账号都没有</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>sqlite 路径是否真的是 yyb-go 的工作目录下的库；控制台里是否真的添加成功。</p>
+          <p><b class="fix">解决</b>回到第 2 步修正启动工作目录；然后在控制台重新扫码添加。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>短信绑定接口报 10003 / GetBindStatus 报 10009</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b><code>10003</code> 表示手机号已绑在别的微信；<code>10009</code> 表示当前取码微信未绑定王朝。</p>
+          <p><b class="fix">解决</b>不要用短信改绑。改用已绑定王朝的那个微信扫码加入 YYB Go，保证“取码微信 = 王朝绑定微信”。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>有多个微信账号，不知道选哪个</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>第 4 步的 <code>code_ref</code> 填了哪个数字，就必须对应这条 <code>id</code>。</p>
+          <p><b class="fix">解决</b>只保留/选择绑定王朝小程序的账号；填错会在第 4 步出现 <code>10020 session_id不合法(uid)</code>。</p>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 4 ================= -->
+  <article class="step" id="step-4">
+    <div class="step-rail"><span class="step-no">04</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 04 · 关键验证</p>
+          <h2>填写配置并实测一次签到</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="4"><span>标记完成</span></label>
+      </div>
+      <p class="lead">把上一步的账号 ID 写进 <code>&lt;WORKSPACE&gt;\byd-sign\config.json</code>，然后跑脚本验证整条链路。这也是最值得停下来确认的一步。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>修改配置</b>（只改 <code>code_ref</code> 为你自己的账号 ID；其余保持默认）：
+<div class="codewrap"><pre><code>{
+  "brand": "dynasty",
+  "app_id": "wxa28c31d4ff7ae869",
+  "code_provider": "http",
+  "code_service_url": "http://127.0.0.1:8000/wxapp/getCode",
+  "code_service_auth": "",
+  "code_ref": "&lt;上一步的账号 id&gt;",
+  "code_app_id": "wxa28c31d4ff7ae869",
+  "session_id": "",
+  "request_timeout": 30,
+  "retries": 2,
+  "retry_interval_seconds": 10
+}</code></pre></div>
+        </li>
+        <li><b>运行签到脚本</b>
+<div class="codewrap"><pre><code>python "&lt;WORKSPACE&gt;/byd-sign/byd_sign.py"</code></pre></div>
+        </li>
+        <li><b>看输出最后一行的 <code>RESULT_JSON=</code></b>，判断状态。</li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>输出 <code>RESULT_JSON={"status": "SUCCESS", "message": "签到成功，连续 N 天，积分 +X"}</code>；当天已经签过则返回 <code>SKIP</code>（提示“今日已签到，连续 N 天”），这也是正常结果。日志在 <code>byd-sign\logs\sign_YYYY-MM-DD.log</code>，幂等状态在 <code>byd-sign\sign_status.json</code>。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>取码失败 / 取 code 服务返回无效结果 / Connection refused</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>① <code>curl http://127.0.0.1:8000/health</code>；② yyb-go 进程是否存活、工作目录是否 <code>&lt;WORKSPACE&gt;</code>；③ 控制台账号是否 alive。</p>
+          <p><b class="fix">解决</b>服务没起来按第 2 步重启；账号态失效按第 3 步重新扫码；确认 <code>code_service_url</code> 没被改错。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>换取 session_id 失败（decryptCode ret != 200 / 没有 session_id）</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>日志中“获取微信 code 成功”之后紧跟“换取 session_id 失败”。</p>
+          <p><b class="fix">解决</b>code 是一次性且几分钟过期的，脚本每次都会重新取，直接重跑即可；连续失败就检查取码服务是否稳定、网络是否正常。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>签到失败 ret=10020「session_id不合法(uid)」</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>这是一致性错误：换出的 session 与取码微信不匹配，或该微信没有绑定王朝小程序。</p>
+          <p><b class="fix">解决</b>核对 <code>config.json</code> 的 <code>code_ref</code> 是否指向绑定王朝的那个账号 ID；若账号 ID 对了仍报错，用王朝小程序确认该微信能正常打开并登录，必要时重新扫码。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>签到失败 ret=50010「请下载最新BYDAPP完成账号升级」</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>是不是改过 <code>app_id</code> 或把自己当成了海洋网/其它入口。</p>
+          <p><b class="fix">解决</b>本脚本只支持王朝网：<code>app_id</code> 必须是 <code>wxa28c31d4ff7ae869</code>，网关是 <code>common-mina-gateway.bydauto.com/dynasty</code>；恢复原配置后重跑。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>提示需补授权 / 42007 / 40030</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>YYB Go 日志与账号状态是否提示 refresh_token 被微信拒绝。</p>
+          <p><b class="fix">解决</b>这是微信侧 OAuth 失效：到控制台用原微信重新扫码恢复登录态；之后保持低频调用（每天 1 次），不要短时间反复跑。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>config.json 解析报错 / 中文乱码</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>JSON 不能有注释、尾逗号；<code>code_ref</code> 必须是字符串或数字，不能把尖括号原样留着。</p>
+          <p><b class="fix">解决</b>用纯文本编辑器以 UTF-8 保存，只保留双引号；改完可先 <code>python -m json.tool config.json</code> 校验。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>今天是 SKIP，但想验证“新签到”是否真的能成功</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>看 <code>sign_status.json</code> 与 App 内签到日历：如果当天确实已签，SKIP 就是正确行为（幂等保护）。</p>
+          <p><b class="fix">解决</b>不需要强跑；等第二天首次自动执行看 SUCCESS 即可。若要测试逻辑，可在确认 App 未签当天的前提下删掉 <code>sign_status.json</code> 后再跑（脚本会真实请求签到接口）。</p>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 5 ================= -->
+  <article class="step" id="step-5">
+    <div class="step-rail"><span class="step-no">05</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 05 · 稳定运行</p>
+          <h2>开机自启：重启后服务也在</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="5"><span>标记完成</span></label>
+      </div>
+      <p class="lead">每天 8 点的任务依赖取码服务在线。要让电脑重启后它自动回来，且不要重复启动两个实例。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>方案 A（推荐）</b>：第 2 步的计划任务 <code>YYBGo</code> 已带 <em>AtLogOn</em> 触发器，登录后自动启动，无需额外操作。</li>
+        <li><b>方案 B（启动文件夹，与方案 A 二选一）</b>：新建 <code>%APPDATA%\Microsoft\Windows\Start Menu\Programs\Startup\YYB-Go.cmd</code>，内容：
+<div class="codewrap"><pre><code>@echo off
+cd /d "&lt;WORKSPACE&gt;"
+start "" /min "&lt;WORKSPACE&gt;\byd-sign\yyb\yyb-go.exe"</code></pre></div>
+        </li>
+        <li><b>确认只启用其中一种</b>：如果原来有启动文件夹脚本，就删掉它，或者计划任务不要建登录触发器。</li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>重启电脑并登录后，无需任何操作，<code>curl http://127.0.0.1:8000/health</code> 返回 <code>ok:true</code>；任务管理器里只有一个 <code>yyb-go.exe</code>。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>重启后 8000 端口没人监听</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>计划任务状态：<code>schtasks /Query /TN YYBGo /V /FO LIST</code>；或启动文件夹里 cmd 是否真的存在。</p>
+          <p><b class="fix">解决</b>确认任务触发器用户是当前登录用户、任务已启用；可手动 <code>Start-ScheduledTask -TaskName YYBGo</code> 验证。若用计划任务，确保参数里的 <code>&lt;WORKSPACE&gt;</code> 已替换成真实绝对路径。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>两个实例冲突 / 状态异常</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b><code>tasklist | findstr yyb-go</code> 是否出现两个进程；<code>netstat -ano | findstr :8000</code> 看真正占用者。</p>
+          <p><b class="fix">解决</b>结束多余实例，并删掉重复的自启入口，只保留一种启动方式。</p>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 6 ================= -->
+  <article class="step" id="step-6">
+    <div class="step-rail"><span class="step-no">06</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 06 · 交给自己跑</p>
+          <h2>创建 WorkBuddy 每日定时任务</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="6"><span>标记完成</span></label>
+      </div>
+      <p class="lead">最后一步把它变成自动任务：每天固定时间由 WorkBuddy 运行脚本并汇报结果。</p>
+      <h3>要做的事</h3>
+      <ol class="ops">
+        <li><b>如果你已经安装了技能</b>：在 WorkBuddy 里直接说：
+<div class="quote">用 <code>byd-dynasty-auto-sign</code> 技能帮我创建每天 08:00 的比亚迪王朝签到定时任务，并先试跑一次。</div>
+        </li>
+        <li><b>或者手动配置自动化</b>（WorkBuddy 的定时任务）：名称 <code>比亚迪王朝每日签到</code>；重复 <code>recurring</code>；日程 <code>FREQ=DAILY;BYHOUR=8;BYMINUTE=0</code>；状态 <code>ACTIVE</code>；工作目录 <code>&lt;WORKSPACE&gt;</code>。提示词用下面这段（替换路径）：
+<div class="codewrap"><pre><code>执行比亚迪王朝小程序每日签到任务。用 Bash 运行：python "&lt;WORKSPACE&gt;/byd-sign/byd_sign.py"。
+脚本依赖本地 YYB Go 取码服务（http://127.0.0.1:8000）。脚本会输出一行以 RESULT_JSON= 开头的 JSON，字段 status 为 SUCCESS / SKIP / FAILED，message 为结果说明；日志在 &lt;WORKSPACE&gt;/byd-sign/logs/ 下。
+请读取输出并明确向用户汇报：SUCCESS 时说明签到成功、连续天数、获得积分；SKIP 时说明今日已签到及连续天数；FAILED 时说明失败原因（例如取码服务未运行、微信登录态失效、网络错误、接口返回错误）。
+如果错误提示取码服务连接失败，先检查 http://127.0.0.1:8000/health；若不通，尝试按计划任务方式启动 &lt;WORKSPACE&gt;/byd-sign/yyb/yyb-go.exe（工作目录 &lt;WORKSPACE&gt;），并提醒用户可能需要用已绑定王朝小程序的微信重新扫码。
+不要输出任何 code、token、session_id 或密钥内容。</code></pre></div>
+        </li>
+      </ol>
+      <div class="callout ok"><strong>成功标志</strong>任务列表中能看到该自动化，状态 <code>ACTIVE</code>，下次运行时间为你设定的时间；第二天到点后会话里自动出现签到汇报。</div>
+
+      <h3>出错怎么办</h3>
+      <details class="err">
+        <summary>到点了任务没跑</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>① 当时电脑是否开机、联网、未休眠；② WorkBuddy 是否在运行；③ 自动化状态是否 ACTIVE、下次运行时间是否正确。</p>
+          <p><b class="fix">解决</b>Windows 电源设置里关闭自动睡眠，保持 WorkBuddy 登录并运行；时间写 24 小时制（如下午 6 点写 <code>BYHOUR=18</code>）。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>手动跑成功，定时任务却失败</summary>
+        <div class="err-body">
+          <p><b class="check">检查</b>提醒信息是“找不到 python”还是“取码服务连接失败”。</p>
+          <p><b class="fix">解决</b>提示词里的脚本路径加双引号并写绝对路径；若环境变量不同，把 <code>python</code> 换成完整解释器路径；确认计划任务 <code>YYBGo</code> 不依赖当前终端窗口。</p>
+        </div>
+      </details>
+      <details class="err">
+        <summary>想改时间 / 临时暂停 / 只看结果不打扰</summary>
+        <div class="err-body">
+          <p><b class="fix">解决</b>直接让 WorkBuddy 修改该自动化的日程（如改到 07:30 就设 <code>BYHOUR=7;BYMINUTE=30</code>），或暂停/删除它；汇报内容只包含状态、连续天数、积分，不会输出敏感信息。</p>
+        </div>
+      </details>
+    </div>
+  </article>
+
+  <!-- ================= STEP 7 ================= -->
+  <article class="step" id="step-7">
+    <div class="step-rail"><span class="step-no">07</span></div>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <p class="kicker">STEP 07 · 速查手册</p>
+          <h2>日常维护与错误码总表</h2>
+        </div>
+        <label class="done"><input type="checkbox" class="done-check" data-step="7"><span>标记完成</span></label>
+      </div>
+      <p class="lead">配置好之后基本不用管。哪天汇报 FAILED，按这张表 1 分钟定位；平时想知道它干了什么，看日志和状态文件。</p>
+
+      <h3>关键文件在哪</h3>
+      <div class="two-col">
+        <div class="mini"><b>签到日志</b><span><code>&lt;WORKSPACE&gt;\byd-sign\logs\sign_YYYY-MM-DD.log</code></span></div>
+        <div class="mini"><b>幂等状态</b><span><code>&lt;WORKSPACE&gt;\byd-sign\sign_status.json</code></span></div>
+        <div class="mini"><b>取码服务数据库</b><span><code>&lt;WORKSPACE&gt;\resource\db\yyb.db</code></span></div>
+        <div class="mini"><b>取码服务健康检查</b><span><code>http://127.0.0.1:8000/health</code></span></div>
+      </div>
+
+      <h3>错误码 / 现象速查</h3>
+      <div class="tablewrap">
+        <table>
+          <thead><tr><th>返回 / 现象</th><th>含义</th><th>怎么检查</th><th>怎么解决</th></tr></thead>
+          <tbody>
+            <tr><td><code>Connection refused</code> / 连接失败</td><td>本地取码服务没在跑，或端口不对</td><td><code>curl 127.0.0.1:8000/health</code>；<code>tasklist | findstr yyb-go</code></td><td>按第 2 步启动（工作目录 <code>&lt;WORKSPACE&gt;</code>）</td></tr>
+            <tr><td><code>10003</code></td><td>手机号已绑定其他微信（短信绑定接口）</td><td>是否在调用 oauth.bind 短信绑定</td><td>不走短信；用原绑定王朝的微信扫码</td></tr>
+            <tr><td><code>10009</code></td><td>取码微信未绑定王朝（GetBindStatus）</td><td>控制台看该账号是否绑定王朝</td><td>换成绑定王朝的微信重新扫码</td></tr>
+            <tr><td><code>10020</code></td><td>session 不合法（uid 不匹配）</td><td><code>config.json</code> 的 <code>code_ref</code> 对应账号是否正确</td><td>改成绑定王朝的账号 ID；仍不行则重扫</td></tr>
+            <tr><td><code>50010</code></td><td>走错品牌入口/账号版本不符</td><td><code>app_id</code> 是否为 <code>wxa28c31d4ff7ae869</code></td><td>仅支持王朝网，恢复 dynasty 配置</td></tr>
+            <tr><td><code>42007 / 40030</code></td><td>微信 OAuth 被拒/掉线，或取码太频繁</td><td>YYB Go 控制台账号状态、系统日志</td><td>重新扫码；每天一次，勿高频并发</td></tr>
+            <tr><td>decryptCode 失败</td><td>code 过期或被使用</td><td>日志中“换取 session_id 失败”</td><td>直接重跑（每次重新取 code）</td></tr>
+            <tr><td><code>SKIP</code> 今日已签到</td><td>正常幂等，不是错误</td><td><code>sign_status.json</code> 日期为今天</td><td>无需处理</td></tr>
+            <tr><td>服务重启后要重新扫码</td><td>凭据持久化在库中，一般重启免扫；仅 refresh_token 被拒时才需重扫</td><td>看账号 status 与控制台提示</td><td>确认工作目录没变；仅正常情况下不用重扫</td></tr>
+            <tr><td>面板残留“后台任务运行中”</td><td>会话级 shell 的旧条目</td><td>看是否还有对应进程</td><td>点垃圾桶删条目；常驻用计划任务</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <h3>什么时候需要你动手</h3>
+      <ul class="clean">
+        <li><b>换了绑定微信 / 微信退出登录：</b>用新微信在控制台重新扫码，并把 <code>config.json</code> 的 <code>code_ref</code> 改成新账号 ID。</li>
+        <li><b>长期失败提示授权失效：</b>重新扫码即可，不需要重装或删库。</li>
+        <li><b>想验证服务整体状态：</b><code>/health</code> 返回 <code>ok:true</code> + 手动运行一次 <code>byd_sign.py</code>（当天已签会得到 SKIP，同样证明链路通畅）。</li>
+        <li><b>重装电脑 / 迁移：</b>备份整个 <code>&lt;WORKSPACE&gt;</code>（含 <code>resource</code> 目录和 <code>byd-sign</code>），在新机还原后按第 2 步重新注册计划任务即可。</li>
+      </ul>
+
+      <div class="callout tip"><strong>安全提醒</strong>取码服务只监听本机 <code>127.0.0.1:8000</code>，不要映射到公网；不要把 <code>admin_credentials.txt</code>、<code>yyb.db</code>、<code>config.json</code> 里的 session 或日志中的凭据发给别人。协议接口可能随小程序更新变化，本项目仅供个人学习与自动化研究使用，请低频调用、自行评估账号风险。</div>
+    </div>
+  </article>
+
+  <!-- ================= ONE-CLICK ================= -->
+  <section class="prompt-card" id="oneclick">
+    <h3>给已经装了技能的人：一句话开始</h3>
+    <p class="lead" style="margin-bottom:6px">把仓库里的 <code>byd-dynasty-auto-sign/</code> 复制到 <code>~/.workbuddy/skills/</code>（或解压 <code>dist/byd-dynasty-auto-sign.zip</code> 到该目录），然后在 WorkBuddy 里说：</p>
+    <div class="quote">用 <code>byd-dynasty-auto-sign</code> 技能，帮我从零配置比亚迪王朝每日自动签到，时间定在每天 08:00，今天先试跑一次并告诉我结果。</div>
+    <p style="font-size:13px;color:var(--muted);margin:6px 0 0">技能会按上面 7 步的顺序引导处理：建目录、装依赖、启动取码服务、扫码绑定、写配置试跑、设开机自启、创建 WorkBuddy 定时任务；遇到报错会按对应条目排查并告诉你下一步。</p>
+  </section>
+
+  </main>
+</div>
+
+<footer>
+  <p>比亚迪王朝每日自动签到 · 部署指南　|　本页面可直接在本地打开，也可启用 GitHub Pages 访问　|　仅供个人学习与自动化研究使用</p>
+</footer>
+
+<script>
+(function(){
+  // 1) 代码块复制按钮
+  document.querySelectorAll('.codewrap').forEach(function(w){
+    var pre = w.querySelector('pre');
+    if(!pre) return;
+    var btn = document.createElement('button');
+    btn.className = 'copy'; btn.type = 'button'; btn.textContent = '复制';
+    btn.addEventListener('click', function(){
+      var text = pre.innerText;
+      var done = function(){ btn.textContent = '已复制'; btn.classList.add('ok'); setTimeout(function(){ btn.textContent='复制'; btn.classList.remove('ok'); }, 1500); };
+      if(navigator.clipboard && navigator.clipboard.writeText){
+        navigator.clipboard.writeText(text).then(done, fallback);
+      } else { fallback(); }
+      function fallback(){
+        try{
+          var ta = document.createElement('textarea');
+          ta.value = text; ta.style.position='fixed'; ta.style.opacity='0';
+          document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); done();
+        }catch(e){ btn.textContent='请手动复制'; }
+      }
+    });
+    w.appendChild(btn);
+  });
+
+  // 2) 步骤完成进度（localStorage）
+  var KEY = 'byd-guide-progress-v1';
+  var saved = {};
+  try{ saved = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; }catch(e){ saved = {}; }
+  var checks = Array.prototype.slice.call(document.querySelectorAll('.done-check'));
+  var total = checks.length;
+  function refresh(){
+    var done = 0;
+    checks.forEach(function(c){
+      var art = c.closest('.step');
+      if(c.checked){ done++; if(art) art.classList.add('done'); } else if(art){ art.classList.remove('done'); }
+    });
+    var fill = document.getElementById('barFill');
+    var txt = document.getElementById('progressText');
+    if(fill) fill.style.width = (total ? Math.round(done/total*100) : 0) + '%';
+    if(txt) txt.textContent = done + ' / ' + total;
+  }
+  checks.forEach(function(c){
+    var n = c.getAttribute('data-step');
+    if(saved[n]) c.checked = true;
+    c.addEventListener('change', function(){
+      saved[n] = c.checked;
+      try{ localStorage.setItem(KEY, JSON.stringify(saved)); }catch(e){}
+      refresh();
+    });
+  });
+  refresh();
+
+  // 3) 导航高亮（滚动监听）
+  var navLinks = Array.prototype.slice.call(document.querySelectorAll('#nav a'));
+  var targets = navLinks.map(function(a){ return document.querySelector(a.getAttribute('href')); });
+  function spy(){
+    var y = window.scrollY + 120, cur = 0;
+    targets.forEach(function(t, i){ if(t && t.offsetTop <= y) cur = i; });
+    navLinks.forEach(function(a, i){ a.classList.toggle('active', i === cur); });
+  }
+  window.addEventListener('scroll', spy, {passive:true});
+  spy();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,13 @@
+{
+  "brand": "dynasty",
+  "app_id": "wxa28c31d4ff7ae869",
+  "code_provider": "http",
+  "code_service_url": "http://127.0.0.1:8000/wxapp/getCode",
+  "code_service_auth": "",
+  "code_ref": "1",
+  "code_app_id": "wxa28c31d4ff7ae869",
+  "session_id": "",
+  "request_timeout": 30,
+  "retries": 2,
+  "retry_interval_seconds": 10
+}
